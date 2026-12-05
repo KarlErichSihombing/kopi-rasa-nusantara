@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-ink: #0f172a;        /* navy gelap panel kiri & tombol utama */
+  --color-ink-soft: #1e293b;   /* kotak icon di tombol gelap */
+  --color-canvas: #f1f5f9;     /* background luar */
+  --color-muted: #64748b;      /* teks sekunder */
+  --color-line: #e2e8f0;       /* border & divider */
+  --font-sans: var(--font-manrope);
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}
