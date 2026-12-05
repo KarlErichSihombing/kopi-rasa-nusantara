@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import TableHeader from "@/components/customer/TableHeader";
@@ -5,7 +6,15 @@ import FeedbackForm from "@/components/customer/FeedbackForm";
 
 type SearchParams = { table?: string };
 
-export default async function FeedbackPage({
+function Skeleton() {
+  return (
+    <main className="grid min-h-screen place-items-center p-4">
+      <div className="h-[540px] w-full max-w-[400px] animate-pulse rounded-[28px] bg-slate-200" />
+    </main>
+  );
+}
+
+async function FeedbackContent({
   searchParams,
 }: {
   searchParams?: SearchParams | Promise<SearchParams>;
@@ -38,5 +47,17 @@ export default async function FeedbackPage({
         </div>
       </section>
     </main>
+  );
+}
+
+export default function FeedbackPage({
+  searchParams,
+}: {
+  searchParams?: SearchParams | Promise<SearchParams>;
+}) {
+  return (
+    <Suspense fallback={<Skeleton />}>
+      <FeedbackContent searchParams={searchParams} />
+    </Suspense>
   );
 }

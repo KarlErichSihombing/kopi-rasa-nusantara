@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
 import TableHeader from "@/components/customer/TableHeader";
@@ -18,7 +19,15 @@ const facilities = [
   { label: "Wi-Fi", value: "KOPIRASA_WFC" },
 ];
 
-export default async function CustomerPage({
+function Skeleton() {
+  return (
+    <main className="grid min-h-screen place-items-center p-4">
+      <div className="h-[560px] w-full max-w-[370px] animate-pulse rounded-[28px] bg-slate-200" />
+    </main>
+  );
+}
+
+async function CustomerContent({
   searchParams,
 }: {
   searchParams?: SearchParams | Promise<SearchParams>;
@@ -74,5 +83,17 @@ export default async function CustomerPage({
         </div>
       </section>
     </main>
+  );
+}
+
+export default function CustomerPage({
+  searchParams,
+}: {
+  searchParams?: SearchParams | Promise<SearchParams>;
+}) {
+  return (
+    <Suspense fallback={<Skeleton />}>
+      <CustomerContent searchParams={searchParams} />
+    </Suspense>
   );
 }
