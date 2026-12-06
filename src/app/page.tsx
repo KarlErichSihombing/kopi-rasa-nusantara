@@ -1,4 +1,4 @@
-import { LayoutGrid, QrCode } from "lucide-react";
+import { ClipboardList, LayoutGrid } from "lucide-react";
 import HeroPanel from "@/components/entry/HeroPanel";
 import EntryCard from "@/components/entry/EntryCard";
 import RoleStats from "@/components/entry/RoleStats";
@@ -21,10 +21,10 @@ export default function EntryPage() {
           <div className="mt-8 space-y-3">
             <EntryCard
               variant="dark"
-              href="/customer?table=04"
-              icon={<QrCode className="size-5" />}
-              title="Scan QR sebagai Pelanggan"
-              description="Simulasi QR Meja 04 · Cabang Malang"
+              href="https://forms.gle/rFTviZHbN4S2U9tx7"
+              external
+              icon={<ClipboardList className="size-5" />}
+              title="Form Survei Pelanggan"
             />
             <EntryCard
               variant="light"

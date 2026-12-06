@@ -16,11 +16,11 @@ export default function HeroPanel() {
           User Flow Preview
         </span>
         <h1 className="mt-5 text-3xl font-extrabold leading-tight md:text-[32px]">
-          Satu sistem, tiga alur pengguna.
+          Satu sistem, dua alur pengguna.
         </h1>
         <p className="mt-4 max-w-sm text-[13px] leading-relaxed text-slate-300">
-          Pelanggan masuk melalui QR meja. Admin mengelola operasional cabang.
-          Manajemen mengevaluasi KPI lintas cabang.
+          Pelanggan mengisi form survei ambience. Admin memantau hasil survei,
+          kondisi meja, dan prioritas perbaikan di berbagai cabang.
         </p>
       </div>
     </aside>

@@ -1,5 +1,5 @@
 const roles = [
-  { name: "Pelanggan", meta: "QR Meja" },
+  { name: "Pelanggan", meta: "Form Survei" },
   { name: "Admin", meta: "Multi Cabang" },
 ];
 

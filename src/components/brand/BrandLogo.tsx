@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { cn } from "@/lib/utils";
 
 type Props = { tone?: "onDark" | "onLight" };
@@ -9,11 +10,18 @@ export default function BrandLogo({ tone = "onDark" }: Props) {
     <div className="flex items-center gap-3">
       <div
         className={cn(
-          "grid size-11 place-items-center rounded-xl text-[13px] font-extrabold tracking-tight",
-          onDark ? "bg-white text-ink" : "bg-ink text-white"
+          "relative size-11 shrink-0 overflow-hidden rounded-xl border",
+          onDark ? "border-white/15 bg-white" : "border-line bg-white"
         )}
       >
-        MOV
+        <Image
+          src="/logo.jpeg"
+          alt="Logo Kopi Rasa Nusantara"
+          fill
+          sizes="44px"
+          className="object-cover"
+          priority
+        />
       </div>
       <div className="leading-tight">
         <p
