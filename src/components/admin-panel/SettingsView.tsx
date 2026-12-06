@@ -1,31 +1,70 @@
 "use client";
 
 import { useState } from "react";
-import { Check, FileSpreadsheet } from "lucide-react";
-import { adminBranchesList, type AdminBranchSlug } from "@/data/admin-panel";
-import { useAdminBranch } from "./BranchContext";
+import { Check, FileSpreadsheet, RefreshCw } from "lucide-react";
+import { cn } from "@/lib/utils";
+import type { BranchFilter } from "@/lib/sheets-analytics";
+import { branchOptions, useAdminBranch } from "./BranchContext";
 
 const fieldClass =
   "mt-1.5 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-[12px] text-ink outline-none focus:border-ink";
 
 export default function SettingsView() {
-  const { branch, setBranch, data } = useAdminBranch();
+  const { branch, period, setFilters, data, syncLogs, refresh } =
+    useAdminBranch();
   const [fullName, setFullName] = useState("Nadya Salsabila");
   const [email, setEmail] = useState("nadya@kopirasa.id");
-  const [activeBranch, setActiveBranch] = useState<AdminBranchSlug>(branch);
+  const [activeBranch, setActiveBranch] = useState<BranchFilter>(branch);
   const [highPriorityAlert, setHighPriorityAlert] = useState(true);
-  const [testNotice, setTestNotice] = useState<string | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
 
-  function handleTestConnection() {
-    setTestNotice("Koneksi Google Sheets (Demo) berhasil diverifikasi.");
+  async function handleTestConnection() {
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const res = await fetch("/api/sheets/test", { cache: "no-store" });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        title?: string;
+        rowCount?: number;
+        durationMs?: number;
+        error?: string;
+      };
+      if (json.ok) {
+        setTestResult({
+          ok: true,
+          message: `Terhubung ke "${json.title}" (${json.rowCount ?? 0} respons · ${json.durationMs ?? 0} ms).`,
+        });
+        await refresh();
+      } else {
+        setTestResult({
+          ok: false,
+          message: json.error ?? "Koneksi gagal.",
+        });
+      }
+    } catch (err) {
+      setTestResult({
+        ok: false,
+        message:
+          err instanceof Error ? err.message : "Gagal mengetes koneksi API.",
+      });
+    } finally {
+      setTesting(false);
+    }
   }
 
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    setBranch(activeBranch);
+    setFilters(activeBranch, period);
     setSaveNotice("Pengaturan profil dan cabang aktif berhasil disimpan.");
   }
+
+  const connected = Boolean(data?.configured);
 
   return (
     <div className="mt-6 grid gap-4 xl:grid-cols-[1.35fr_1fr]">
@@ -41,59 +80,98 @@ export default function SettingsView() {
                   Sumber data survei
                 </p>
                 <h2 className="mt-0.5 text-[16px] font-extrabold">
-                  Google Sheets
+                  Google Sheets (Service Account)
                 </h2>
                 <p className="text-[11px] text-slate-400">
-                  Respons Ambience Kopi Rasa Nusantara
+                  {data?.spreadsheetTitle ?? "Respons Ambience Kopi Rasa Nusantara"}
                 </p>
               </div>
             </div>
 
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[10px] font-semibold text-emerald-700">
-              <span className="size-1.5 rounded-full bg-emerald-500" />
-              Terhubung · Demo
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-semibold",
+                connected
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  : "border-rose-200 bg-rose-50 text-rose-700"
+              )}
+            >
+              <span
+                className={cn(
+                  "size-1.5 rounded-full",
+                  connected ? "bg-emerald-500" : "bg-rose-500"
+                )}
+              />
+              {connected ? "Terhubung · Privat" : "Belum Terhubung"}
             </span>
           </div>
 
           <div className="mt-5 grid gap-3 sm:grid-cols-3">
             <div className="rounded-xl bg-slate-50 p-3.5">
               <p className="text-[9px] text-slate-400">Terakhir sinkron</p>
-              <p className="mt-1 text-[12px] font-bold">Hari ini, 10.45 WIB</p>
-            </div>
-            <div className="rounded-xl bg-slate-50 p-3.5">
-              <p className="text-[9px] text-slate-400">Jumlah baris</p>
               <p className="mt-1 text-[12px] font-bold">
-                {data.totalResponses} respons
+                {data?.syncedAt ?? "-"}
               </p>
             </div>
             <div className="rounded-xl bg-slate-50 p-3.5">
-              <p className="text-[9px] text-slate-400">Frekuensi</p>
-              <p className="mt-1 text-[12px] font-bold">Setiap 15 menit</p>
+              <p className="text-[9px] text-slate-400">Jumlah baris Sheet</p>
+              <p className="mt-1 text-[12px] font-bold">
+                {data?.totalSheetRows ?? 0} respons
+              </p>
+            </div>
+            <div className="rounded-xl bg-slate-50 p-3.5">
+              <p className="text-[9px] text-slate-400">Tab sumber</p>
+              <p className="mt-1 text-[12px] font-bold">Form Responses 1</p>
             </div>
           </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white p-4">
             <div>
-              <p className="text-[12px] font-bold">Koneksi sehat</p>
-              <p className="mt-0.5 text-[10px] text-slate-400">
-                {testNotice ?? "0 kegagalan sinkronisasi hari ini"}
+              <p className="text-[12px] font-bold">
+                {testResult
+                  ? testResult.ok
+                    ? "Koneksi berhasil"
+                    : "Koneksi gagal"
+                  : connected
+                    ? "Koneksi aktif"
+                    : "Kredensial belum diisi"}
+              </p>
+              <p
+                className={cn(
+                  "mt-0.5 text-[10px]",
+                  testResult && !testResult.ok
+                    ? "text-rose-600"
+                    : "text-slate-400"
+                )}
+              >
+                {testResult?.message ??
+                  (connected
+                    ? "Service Account siap membaca & menulis Google Sheets privat."
+                    : "Tambahkan GOOGLE_SHEET_ID, GOOGLE_SERVICE_ACCOUNT_EMAIL, dan GOOGLE_PRIVATE_KEY di .env.local.")}
               </p>
             </div>
 
             <button
               type="button"
-              onClick={handleTestConnection}
-              className="flex items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-2 text-[11px] font-semibold transition hover:bg-slate-50"
+              onClick={() => void handleTestConnection()}
+              disabled={testing}
+              className="flex items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-2 text-[11px] font-semibold transition hover:bg-slate-50 disabled:opacity-50"
             >
-              <Check className="size-3.5" />
-              Uji koneksi
+              {testing ? (
+                <RefreshCw className="size-3.5 animate-spin" />
+              ) : (
+                <Check className="size-3.5" />
+              )}
+              {testing ? "Menguji..." : "Uji koneksi"}
             </button>
           </div>
         </section>
 
         <section className="rounded-2xl border border-line bg-white p-5">
           <h2 className="text-[14px] font-bold">Riwayat sinkronisasi</h2>
-          <p className="mt-0.5 text-[10px] text-slate-400">Aktivitas terbaru</p>
+          <p className="mt-0.5 text-[10px] text-slate-400">
+            Aktivitas sinkronisasi sesi ini
+          </p>
 
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-[11px]">
@@ -106,20 +184,38 @@ export default function SettingsView() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {data.syncHistory.map((row) => (
-                  <tr key={row.time} className="hover:bg-slate-50/70">
-                    <td className="py-3.5 pr-4 font-bold">{row.time}</td>
-                    <td className="px-4 py-3.5 text-slate-600">{row.rows}</td>
-                    <td className="px-4 py-3.5 text-slate-600">
-                      {row.duration}
-                    </td>
-                    <td className="py-3.5 pl-4">
-                      <span className="inline-block rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[9px] font-semibold text-emerald-700">
-                        {row.status}
-                      </span>
+                {syncLogs.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={4}
+                      className="py-6 text-center text-[11px] text-slate-400"
+                    >
+                      Belum ada riwayat sinkronisasi.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  syncLogs.map((row, i) => (
+                    <tr key={`${row.time}-${i}`} className="hover:bg-slate-50/70">
+                      <td className="py-3.5 pr-4 font-bold">{row.time}</td>
+                      <td className="px-4 py-3.5 text-slate-600">{row.rows}</td>
+                      <td className="px-4 py-3.5 text-slate-600">
+                        {row.duration}
+                      </td>
+                      <td className="py-3.5 pl-4">
+                        <span
+                          className={cn(
+                            "inline-block rounded-full border px-2.5 py-0.5 text-[9px] font-semibold",
+                            row.status === "Berhasil"
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                              : "border-rose-200 bg-rose-50 text-rose-700"
+                          )}
+                        >
+                          {row.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -138,7 +234,7 @@ export default function SettingsView() {
           <div>
             <p className="text-[14px] font-extrabold">{fullName}</p>
             <p className="mt-0.5 text-[11px] text-slate-400">
-              Admin Cabang · {data.city}
+              Admin Internal · Multi Cabang
             </p>
           </div>
         </div>
@@ -180,19 +276,17 @@ export default function SettingsView() {
               htmlFor="st-branch"
               className="shrink-0 text-[11px] font-semibold text-slate-600"
             >
-              Cabang aktif
+              Cabang default
             </label>
             <select
               id="st-branch"
               value={activeBranch}
-              onChange={(e) =>
-                setActiveBranch(e.target.value as AdminBranchSlug)
-              }
-              className="w-40 rounded-xl border border-line bg-white px-3 py-2 text-[11px] font-semibold outline-none focus:border-ink"
+              onChange={(e) => setActiveBranch(e.target.value as BranchFilter)}
+              className="w-44 rounded-xl border border-line bg-white px-3 py-2 text-[11px] font-semibold outline-none focus:border-ink"
             >
-              {adminBranchesList.map((b) => (
-                <option key={b.slug} value={b.slug}>
-                  {b.name}
+              {branchOptions.map((b) => (
+                <option key={b.value} value={b.value}>
+                  {b.label}
                 </option>
               ))}
             </select>

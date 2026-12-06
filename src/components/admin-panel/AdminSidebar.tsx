@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import BrandLogo from "@/components/brand/BrandLogo";
 import { cn } from "@/lib/utils";
+import { useAdminBranch } from "./BranchContext";
 
 const menu = [
   { href: "/admin/dashboard", label: "Dashboard", icon: LayoutGrid },
@@ -24,6 +25,8 @@ const menu = [
 
 export default function AdminSidebar() {
   const pathname = usePathname();
+  const { data, loading } = useAdminBranch();
+  const connected = Boolean(data?.configured);
 
   return (
     <aside className="sticky top-0 hidden h-screen flex-col border-r border-line bg-white p-4 lg:flex">
@@ -58,13 +61,28 @@ export default function AdminSidebar() {
 
       <div className="mt-auto rounded-2xl border border-line bg-slate-50/70 p-4">
         <div className="flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full bg-emerald-500" />
+          <span
+            className={cn(
+              "size-1.5 rounded-full",
+              loading
+                ? "animate-pulse bg-amber-500"
+                : connected
+                  ? "bg-emerald-500"
+                  : "bg-rose-500"
+            )}
+          />
           <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-            Google Sheets · Demo
+            {loading
+              ? "Menyinkronkan..."
+              : connected
+                ? "Google Sheets · Live"
+                : "Sheets · Belum Terhubung"}
           </p>
         </div>
         <p className="mt-1.5 text-[10px] text-slate-400">
-          Sinkron terakhir hari ini, 10.45 WIB
+          {connected
+            ? `Sinkron terakhir: ${data?.syncedAt ?? "-"}`
+            : "Isi kredensial di .env.local"}
         </p>
       </div>
     </aside>

@@ -1,16 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Filter, Search } from "lucide-react";
+import { Filter, Plus, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import {
-  adminBranchesList,
-  type AdminBranchSlug,
-  type ImprovementItem,
-  type ImprovementStatus,
-  type UrgencyLevel,
-} from "@/data/admin-panel";
-import { useAdminBranch } from "./BranchContext";
+import type {
+  BranchFilter,
+  ImprovementStatus,
+  PeriodFilter,
+  UrgencyLevel,
+} from "@/lib/sheets-analytics";
+import { branchOptions, periodOptions, useAdminBranch } from "./BranchContext";
 
 const selectClass =
   "rounded-xl border border-line bg-white px-3 py-2 text-[11px] font-semibold outline-none focus:border-ink";
@@ -28,49 +27,96 @@ const statusSelectStyle: Record<ImprovementStatus, string> = {
 };
 
 export default function TrackingView() {
-  const { branch, setBranch, data } = useAdminBranch();
-  const [pendingBranch, setPendingBranch] = useState<AdminBranchSlug>(branch);
-  const [period, setPeriod] = useState("30d");
+  const { branch, period, setFilters, data, refresh } = useAdminBranch();
   const [category, setCategory] = useState("all");
-  const [appliedCategory, setAppliedCategory] = useState("all");
   const [query, setQuery] = useState("");
-  const [overrides, setOverrides] = useState<Record<string, ImprovementStatus>>(
-    {}
-  );
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  const items: ImprovementItem[] = useMemo(
-    () =>
-      data.improvements.map((i) => ({
-        ...i,
-        status: overrides[`${branch}:${i.id}`] ?? i.status,
-      })),
-    [branch, data.improvements, overrides]
-  );
+  const [showAdd, setShowAdd] = useState(false);
+  const [newDesc, setNewDesc] = useState("");
+  const [newBranch, setNewBranch] = useState("Malang");
+  const [newCat, setNewCat] = useState("Fasilitas");
+  const [newTable, setNewTable] = useState("Meja 01");
+  const [newUrgency, setNewUrgency] = useState<UrgencyLevel>("High");
+  const [newCost, setNewCost] = useState("Rp0");
+  const [newPic, setNewPic] = useState("Tim Shift");
+  const [creating, setCreating] = useState(false);
+
+  const items = useMemo(() => data?.improvements ?? [], [data?.improvements]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return items.filter((i) => {
-      if (appliedCategory !== "all" && i.category !== appliedCategory) {
+      if (category !== "all" && i.category !== category) {
         return false;
       }
       if (!q) return true;
-      return `${i.id} ${i.description} ${i.category} ${i.table} ${i.pic} ${i.status}`
+      return `${i.id} ${i.branch} ${i.description} ${i.category} ${i.table} ${i.pic} ${i.status}`
         .toLowerCase()
         .includes(q);
     });
-  }, [items, appliedCategory, query]);
+  }, [items, category, query]);
 
   const todoCount = items.filter((i) => i.status === "To Do").length;
   const inProgressCount = items.filter((i) => i.status === "In Progress").length;
   const doneCount = items.filter((i) => i.status === "Done").length;
 
-  function applyFilters() {
-    setBranch(pendingBranch);
-    setAppliedCategory(category);
+  async function updateStatus(id: string, nextStatus: ImprovementStatus) {
+    setSavingId(id);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/sheets/tracking", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, status: nextStatus }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(json.error || "Gagal menyimpan status.");
+      setNotice(`Status ${id} berhasil diperbarui ke "${nextStatus}" di Google Sheets.`);
+      await refresh();
+    } catch (err) {
+      setNotice(
+        err instanceof Error ? err.message : "Gagal memperbarui status."
+      );
+    } finally {
+      setSavingId(null);
+    }
   }
 
-  function updateStatus(id: string, next: ImprovementStatus) {
-    setOverrides((prev) => ({ ...prev, [`${branch}:${id}`]: next }));
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newDesc.trim()) return;
+    setCreating(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/sheets/tracking", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          branch: newBranch,
+          description: newDesc.trim(),
+          category: newCat,
+          table: newTable,
+          urgency: newUrgency,
+          costLabel: newCost.trim() || "Rp0",
+          pic: newPic.trim() || "Tim Shift",
+          status: "To Do",
+        }),
+      });
+      const json = (await res.json()) as { id?: string; error?: string };
+      if (!res.ok) throw new Error(json.error || "Gagal menambah perbaikan.");
+      setNotice(`Tindakan ${json.id} berhasil disimpan ke tab Tracking_Perbaikan.`);
+      setNewDesc("");
+      setShowAdd(false);
+      await refresh();
+    } catch (err) {
+      setNotice(
+        err instanceof Error ? err.message : "Gagal menambah perbaikan."
+      );
+    } finally {
+      setCreating(false);
+    }
   }
 
   return (
@@ -83,15 +129,15 @@ export default function TrackingView() {
             </label>
             <select
               id="tr-branch"
-              value={pendingBranch}
+              value={branch}
               onChange={(e) =>
-                setPendingBranch(e.target.value as AdminBranchSlug)
+                setFilters(e.target.value as BranchFilter, period)
               }
               className={selectClass}
             >
-              {adminBranchesList.map((b) => (
-                <option key={b.slug} value={b.slug}>
-                  {b.name}
+              {branchOptions.map((b) => (
+                <option key={b.value} value={b.value}>
+                  {b.label}
                 </option>
               ))}
             </select>
@@ -104,12 +150,16 @@ export default function TrackingView() {
             <select
               id="tr-period"
               value={period}
-              onChange={(e) => setPeriod(e.target.value)}
+              onChange={(e) =>
+                setFilters(branch, e.target.value as PeriodFilter)
+              }
               className={selectClass}
             >
-              <option value="30d">30 hari terakhir</option>
-              <option value="7d">7 hari terakhir</option>
-              <option value="90d">90 hari terakhir</option>
+              {periodOptions.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -133,15 +183,124 @@ export default function TrackingView() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={applyFilters}
-          className="flex items-center gap-2 rounded-xl border border-line bg-white px-4 py-2 text-[11px] font-semibold transition hover:bg-slate-50"
-        >
-          <Filter className="size-3.5" />
-          Terapkan filter
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            className="flex items-center gap-2 rounded-xl border border-line bg-white px-4 py-2 text-[11px] font-semibold transition hover:bg-slate-50"
+          >
+            <Filter className="size-3.5" />
+            Terapkan filter
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowAdd(true)}
+            className="flex items-center gap-1.5 rounded-xl bg-ink px-4 py-2 text-[11px] font-semibold text-white transition hover:bg-ink-soft"
+          >
+            <Plus className="size-3.5" />
+            Tambah perbaikan
+          </button>
+        </div>
       </section>
+
+      {notice && (
+        <div className="rounded-xl border border-line bg-white px-4 py-3 text-[11px] font-semibold text-slate-700">
+          {notice}
+        </div>
+      )}
+
+      {showAdd && (
+        <form
+          onSubmit={handleCreate}
+          className="rounded-2xl border border-line bg-white p-5"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="text-[13px] font-bold">
+              Tambah tindakan perbaikan (simpan ke Google Sheets)
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShowAdd(false)}
+              className="text-slate-400 hover:text-ink"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <input
+              value={newDesc}
+              onChange={(e) => setNewDesc(e.target.value)}
+              placeholder="Deskripsi masalah..."
+              required
+              className="rounded-xl border border-line px-3 py-2 text-[11px] outline-none focus:border-ink sm:col-span-2"
+            />
+            <select
+              value={newBranch}
+              onChange={(e) => setNewBranch(e.target.value)}
+              className={selectClass}
+            >
+              <option value="Malang">Malang</option>
+              <option value="Surabaya">Surabaya</option>
+              <option value="Batu">Batu</option>
+            </select>
+            <select
+              value={newCat}
+              onChange={(e) => setNewCat(e.target.value)}
+              className={selectClass}
+            >
+              <option value="Fasilitas">Fasilitas</option>
+              <option value="Pencahayaan">Pencahayaan</option>
+              <option value="Kebisingan">Kebisingan</option>
+              <option value="Kenyamanan Meja">Kenyamanan Meja</option>
+              <option value="Kebersihan">Kebersihan</option>
+            </select>
+            <select
+              value={newTable}
+              onChange={(e) => setNewTable(e.target.value)}
+              className={selectClass}
+            >
+              {Array.from({ length: 8 }, (_, i) => {
+                const label = `Meja ${String(i + 1).padStart(2, "0")}`;
+                return (
+                  <option key={label} value={label}>
+                    {label}
+                  </option>
+                );
+              })}
+            </select>
+            <select
+              value={newUrgency}
+              onChange={(e) => setNewUrgency(e.target.value as UrgencyLevel)}
+              className={selectClass}
+            >
+              <option value="High">High</option>
+              <option value="Medium">Medium</option>
+              <option value="Low">Low</option>
+            </select>
+            <input
+              value={newCost}
+              onChange={(e) => setNewCost(e.target.value)}
+              placeholder="Estimasi biaya (mis. Rp450.000)"
+              className="rounded-xl border border-line px-3 py-2 text-[11px] outline-none focus:border-ink"
+            />
+            <input
+              value={newPic}
+              onChange={(e) => setNewPic(e.target.value)}
+              placeholder="PIC"
+              className="rounded-xl border border-line px-3 py-2 text-[11px] outline-none focus:border-ink"
+            />
+          </div>
+          <div className="mt-4">
+            <button
+              type="submit"
+              disabled={creating}
+              className="rounded-xl bg-ink px-4 py-2 text-[11px] font-semibold text-white transition hover:bg-ink-soft disabled:opacity-50"
+            >
+              {creating ? "Menyimpan..." : "Simpan ke Google Sheets"}
+            </button>
+          </div>
+        </form>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-line bg-white p-5">
@@ -189,7 +348,8 @@ export default function TrackingView() {
           <div>
             <h2 className="text-[14px] font-bold">Daftar improvement</h2>
             <p className="mt-0.5 text-[10px] text-slate-400">
-              Ubah status langsung sesuai progres pelaksanaan
+              Perubahan status langsung tersimpan ke tab Tracking_Perbaikan di
+              Google Sheets
             </p>
           </div>
 
@@ -210,6 +370,7 @@ export default function TrackingView() {
             <thead>
               <tr className="border-b border-line text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-400">
                 <th className="py-2.5 pr-4">ID</th>
+                <th className="px-4 py-2.5">Cabang</th>
                 <th className="px-4 py-2.5">Deskripsi Masalah</th>
                 <th className="px-4 py-2.5">Kategori</th>
                 <th className="px-4 py-2.5">Meja</th>
@@ -220,52 +381,66 @@ export default function TrackingView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {filtered.map((item) => (
-                <tr key={item.id} className="hover:bg-slate-50/70">
-                  <td className="py-3.5 pr-4 font-bold">{item.id}</td>
-                  <td className="px-4 py-3.5 text-slate-700">
-                    {item.description}
-                  </td>
-                  <td className="px-4 py-3.5 text-slate-500">
-                    {item.category}
-                  </td>
-                  <td className="px-4 py-3.5 text-slate-500">{item.table}</td>
-                  <td className="px-4 py-3.5">
-                    <span
-                      className={cn(
-                        "inline-block rounded-full border px-2.5 py-0.5 text-[9px] font-semibold",
-                        urgencyBadge[item.urgency]
-                      )}
-                    >
-                      {item.urgency}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3.5 font-semibold">
-                    {item.costLabel}
-                  </td>
-                  <td className="px-4 py-3.5 text-slate-500">{item.pic}</td>
-                  <td className="py-3.5 pl-4">
-                    <select
-                      aria-label={`Status ${item.id}`}
-                      value={item.status}
-                      onChange={(e) =>
-                        updateStatus(
-                          item.id,
-                          e.target.value as ImprovementStatus
-                        )
-                      }
-                      className={cn(
-                        "rounded-xl border px-2.5 py-1.5 text-[10px] font-semibold outline-none",
-                        statusSelectStyle[item.status]
-                      )}
-                    >
-                      <option value="To Do">To Do</option>
-                      <option value="In Progress">In Progress</option>
-                      <option value="Done">Done</option>
-                    </select>
+              {filtered.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={9}
+                    className="py-8 text-center text-[11px] text-slate-400"
+                  >
+                    Belum ada daftar perbaikan di tab Tracking_Perbaikan. Klik
+                    &ldquo;Tambah perbaikan&rdquo; untuk mulai mencatat.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                filtered.map((item) => (
+                  <tr key={item.id} className="hover:bg-slate-50/70">
+                    <td className="py-3.5 pr-4 font-bold">{item.id}</td>
+                    <td className="px-4 py-3.5 text-slate-500">{item.branch}</td>
+                    <td className="px-4 py-3.5 text-slate-700">
+                      {item.description}
+                    </td>
+                    <td className="px-4 py-3.5 text-slate-500">
+                      {item.category}
+                    </td>
+                    <td className="px-4 py-3.5 text-slate-500">{item.table}</td>
+                    <td className="px-4 py-3.5">
+                      <span
+                        className={cn(
+                          "inline-block rounded-full border px-2.5 py-0.5 text-[9px] font-semibold",
+                          urgencyBadge[item.urgency]
+                        )}
+                      >
+                        {item.urgency}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 font-semibold">
+                      {item.costLabel}
+                    </td>
+                    <td className="px-4 py-3.5 text-slate-500">{item.pic}</td>
+                    <td className="py-3.5 pl-4">
+                      <select
+                        aria-label={`Status ${item.id}`}
+                        value={item.status}
+                        disabled={savingId === item.id}
+                        onChange={(e) =>
+                          void updateStatus(
+                            item.id,
+                            e.target.value as ImprovementStatus
+                          )
+                        }
+                        className={cn(
+                          "rounded-xl border px-2.5 py-1.5 text-[10px] font-semibold outline-none disabled:opacity-50",
+                          statusSelectStyle[item.status]
+                        )}
+                      >
+                        <option value="To Do">To Do</option>
+                        <option value="In Progress">In Progress</option>
+                        <option value="Done">Done</option>
+                      </select>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

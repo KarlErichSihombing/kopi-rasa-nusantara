@@ -3,12 +3,12 @@
 import { useMemo, useState } from "react";
 import { Filter, Search, Smile } from "lucide-react";
 import { cn } from "@/lib/utils";
-import {
-  adminBranchesList,
-  type AdminBranchSlug,
-  type AmbienceCondition,
-} from "@/data/admin-panel";
-import { useAdminBranch } from "./BranchContext";
+import type {
+  AmbienceCondition,
+  BranchFilter,
+  PeriodFilter,
+} from "@/lib/sheets-analytics";
+import { branchOptions, periodOptions, useAdminBranch } from "./BranchContext";
 
 const selectClass =
   "rounded-xl border border-line bg-white px-3 py-2 text-[11px] font-semibold outline-none focus:border-ink";
@@ -17,23 +17,23 @@ const conditionBadge: Record<AmbienceCondition, string> = {
   Cukup: "border-amber-200 bg-amber-50 text-amber-700",
   Perhatian: "border-rose-200 bg-rose-50 text-rose-700",
   Baik: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  "Belum ada data": "border-slate-200 bg-slate-50 text-slate-500",
 };
 
 export default function AmbienceView() {
-  const { branch, setBranch, data } = useAdminBranch();
-  const [pendingBranch, setPendingBranch] = useState<AdminBranchSlug>(branch);
-  const [period, setPeriod] = useState("30d");
+  const { branch, period, setFilters, data, refresh } = useAdminBranch();
   const [query, setQuery] = useState("");
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return data.ambienceCategories;
-    return data.ambienceCategories.filter((c) =>
+    const list = data?.ambienceCategories ?? [];
+    if (!q) return list;
+    return list.filter((c) =>
       `${c.label} ${c.condition} ${c.finding} ${c.recommendation}`
         .toLowerCase()
         .includes(q)
     );
-  }, [data.ambienceCategories, query]);
+  }, [data?.ambienceCategories, query]);
 
   return (
     <div className="space-y-4">
@@ -45,15 +45,15 @@ export default function AmbienceView() {
             </label>
             <select
               id="amb-branch"
-              value={pendingBranch}
+              value={branch}
               onChange={(e) =>
-                setPendingBranch(e.target.value as AdminBranchSlug)
+                setFilters(e.target.value as BranchFilter, period)
               }
               className={selectClass}
             >
-              {adminBranchesList.map((b) => (
-                <option key={b.slug} value={b.slug}>
-                  {b.name}
+              {branchOptions.map((b) => (
+                <option key={b.value} value={b.value}>
+                  {b.label}
                 </option>
               ))}
             </select>
@@ -66,19 +66,23 @@ export default function AmbienceView() {
             <select
               id="amb-period"
               value={period}
-              onChange={(e) => setPeriod(e.target.value)}
+              onChange={(e) =>
+                setFilters(branch, e.target.value as PeriodFilter)
+              }
               className={selectClass}
             >
-              <option value="30d">30 hari terakhir</option>
-              <option value="7d">7 hari terakhir</option>
-              <option value="90d">90 hari terakhir</option>
+              {periodOptions.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
             </select>
           </div>
         </div>
 
         <button
           type="button"
-          onClick={() => setBranch(pendingBranch)}
+          onClick={() => void refresh()}
           className="flex items-center gap-2 rounded-xl border border-line bg-white px-4 py-2 text-[11px] font-semibold transition hover:bg-slate-50"
         >
           <Filter className="size-3.5" />
@@ -86,8 +90,8 @@ export default function AmbienceView() {
         </button>
       </section>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        {data.ambienceCategories.map((c) => (
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {(data?.ambienceCategories ?? []).map((c) => (
           <div
             key={c.label}
             className="rounded-2xl border border-line bg-white p-4"
@@ -106,7 +110,7 @@ export default function AmbienceView() {
               </span>
             </div>
             <p className="mt-5 text-[22px] font-extrabold leading-none">
-              {Number.isInteger(c.score) ? c.score : c.score.toFixed(1)} / 5
+              {c.score !== null ? `${c.score.toFixed(1)} / 5` : "—"}
             </p>
             <p className="mt-2 text-[11px] text-muted">{c.label}</p>
           </div>
@@ -119,7 +123,7 @@ export default function AmbienceView() {
             <div>
               <h2 className="text-[14px] font-bold">Evaluasi manual ambience</h2>
               <p className="mt-0.5 text-[10px] text-slate-400">
-                Kesimpulan dari rating dan komentar pelanggan
+                Kesimpulan dari rating dan komentar pelanggan aktual
               </p>
             </div>
 
@@ -147,30 +151,43 @@ export default function AmbienceView() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {filtered.map((c) => (
-                  <tr key={c.label} className="hover:bg-slate-50/70">
-                    <td className="py-3.5 pr-4 font-bold">
-                      {c.label.replace("Tingkat ", "")}
-                    </td>
-                    <td className="px-3 py-3.5 text-slate-600">
-                      {c.score.toFixed(1).replace(".", ",")} / 5
-                    </td>
-                    <td className="px-3 py-3.5">
-                      <span
-                        className={cn(
-                          "inline-block rounded-full border px-2.5 py-0.5 text-[9px] font-semibold",
-                          conditionBadge[c.condition]
-                        )}
-                      >
-                        {c.condition}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3.5 text-slate-600">{c.finding}</td>
-                    <td className="py-3.5 pl-3 text-slate-600">
-                      {c.recommendation}
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={5}
+                      className="py-8 text-center text-[11px] text-slate-400"
+                    >
+                      Belum ada data ambience.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  filtered.map((c) => (
+                    <tr key={c.label} className="hover:bg-slate-50/70">
+                      <td className="py-3.5 pr-4 font-bold">{c.shortLabel}</td>
+                      <td className="px-3 py-3.5 text-slate-600">
+                        {c.score !== null
+                          ? `${c.score.toFixed(1).replace(".", ",")} / 5`
+                          : "—"}
+                      </td>
+                      <td className="px-3 py-3.5">
+                        <span
+                          className={cn(
+                            "inline-block rounded-full border px-2.5 py-0.5 text-[9px] font-semibold",
+                            conditionBadge[c.condition]
+                          )}
+                        >
+                          {c.condition}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3.5 text-slate-600">
+                        {c.finding}
+                      </td>
+                      <td className="py-3.5 pl-3 text-slate-600">
+                        {c.recommendation}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -182,31 +199,37 @@ export default function AmbienceView() {
               Insight yang dapat ditindaklanjuti
             </h2>
             <div className="mt-4 space-y-3">
-              {data.insights.map((ins) => (
-                <div
-                  key={ins.number}
-                  className="flex items-start gap-3 rounded-xl border border-line bg-white p-3.5"
-                >
-                  <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-ink text-[10px] font-bold text-white">
-                    {ins.number}
-                  </span>
-                  <div>
-                    <p className="text-[11px] font-bold leading-snug">
-                      {ins.text}
-                    </p>
-                    <p
-                      className={cn(
-                        "mt-1 text-[10px] font-semibold",
-                        ins.priority === "High priority"
-                          ? "text-rose-600"
-                          : "text-amber-600"
-                      )}
-                    >
-                      {ins.priority}
-                    </p>
+              {(data?.insights ?? []).length === 0 ? (
+                <p className="rounded-xl border border-dashed border-line p-4 text-[11px] text-slate-400">
+                  Belum ada temuan dengan skor di bawah 4,3 pada filter ini.
+                </p>
+              ) : (
+                (data?.insights ?? []).map((ins) => (
+                  <div
+                    key={ins.number}
+                    className="flex items-start gap-3 rounded-xl border border-line bg-white p-3.5"
+                  >
+                    <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-ink text-[10px] font-bold text-white">
+                      {ins.number}
+                    </span>
+                    <div>
+                      <p className="text-[11px] font-bold leading-snug">
+                        {ins.text}
+                      </p>
+                      <p
+                        className={cn(
+                          "mt-1 text-[10px] font-semibold",
+                          ins.priority === "High priority"
+                            ? "text-rose-600"
+                            : "text-amber-600"
+                        )}
+                      >
+                        {ins.priority}
+                      </p>
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </section>
 
@@ -214,10 +237,10 @@ export default function AmbienceView() {
             <div className="flex items-start justify-between">
               <div>
                 <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-400">
-                  Review hari ini
+                  Review perbaikan
                 </p>
                 <p className="mt-1 text-[14px] font-extrabold">
-                  {data.todayReview.openCount} temuan perlu dicek
+                  {data?.todayReview.openCount ?? 0} temuan perlu dicek
                 </p>
               </div>
               <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[9px] font-semibold text-amber-700">
@@ -228,19 +251,19 @@ export default function AmbienceView() {
             <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
               <div className="rounded-xl border border-line bg-slate-50/70 py-3">
                 <p className="text-[16px] font-extrabold">
-                  {data.todayReview.high}
+                  {data?.todayReview.high ?? 0}
                 </p>
                 <p className="mt-0.5 text-[9px] text-slate-400">High</p>
               </div>
               <div className="rounded-xl border border-line bg-slate-50/70 py-3">
                 <p className="text-[16px] font-extrabold">
-                  {data.todayReview.medium}
+                  {data?.todayReview.medium ?? 0}
                 </p>
                 <p className="mt-0.5 text-[9px] text-slate-400">Medium</p>
               </div>
               <div className="rounded-xl border border-line bg-slate-50/70 py-3">
                 <p className="text-[16px] font-extrabold">
-                  {data.todayReview.done}
+                  {data?.todayReview.done ?? 0}
                 </p>
                 <p className="mt-0.5 text-[9px] text-slate-400">Selesai</p>
               </div>

@@ -3,12 +3,12 @@
 import { useMemo, useState } from "react";
 import { Armchair, Filter, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
-import {
-  adminBranchesList,
-  type AdminBranchSlug,
-  type UrgencyLevel,
-} from "@/data/admin-panel";
-import { useAdminBranch } from "./BranchContext";
+import type {
+  BranchFilter,
+  PeriodFilter,
+  UrgencyLevel,
+} from "@/lib/sheets-analytics";
+import { branchOptions, periodOptions, useAdminBranch } from "./BranchContext";
 
 const selectClass =
   "rounded-xl border border-line bg-white px-3 py-2 text-[11px] font-semibold outline-none focus:border-ink";
@@ -20,25 +20,25 @@ const priorityBadge: Record<UrgencyLevel, string> = {
 };
 
 export default function TablesView() {
-  const { branch, setBranch, data } = useAdminBranch();
-  const [pendingBranch, setPendingBranch] = useState<AdminBranchSlug>(branch);
-  const [period, setPeriod] = useState("30d");
+  const { branch, period, setFilters, data, refresh } = useAdminBranch();
   const [query, setQuery] = useState("");
 
-  const highTables = useMemo(
-    () => data.tables.filter((t) => t.priority === "High"),
-    [data.tables]
+  const tables = useMemo(() => data?.tables ?? [], [data?.tables]);
+
+  const focusTables = useMemo(
+    () => tables.filter((t) => Boolean(t.focusLabel)),
+    [tables]
   );
 
   const filteredTables = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return data.tables;
-    return data.tables.filter((t) =>
-      `${t.name} ${t.issue} ${t.condition} ${t.priority}`
+    if (!q) return tables;
+    return tables.filter((t) =>
+      `${t.name} ${t.issue} ${t.condition} ${t.priority ?? ""}`
         .toLowerCase()
         .includes(q)
     );
-  }, [data.tables, query]);
+  }, [tables, query]);
 
   return (
     <div className="space-y-4">
@@ -50,15 +50,15 @@ export default function TablesView() {
             </label>
             <select
               id="tb-branch"
-              value={pendingBranch}
+              value={branch}
               onChange={(e) =>
-                setPendingBranch(e.target.value as AdminBranchSlug)
+                setFilters(e.target.value as BranchFilter, period)
               }
               className={selectClass}
             >
-              {adminBranchesList.map((b) => (
-                <option key={b.slug} value={b.slug}>
-                  {b.name}
+              {branchOptions.map((b) => (
+                <option key={b.value} value={b.value}>
+                  {b.label}
                 </option>
               ))}
             </select>
@@ -71,19 +71,23 @@ export default function TablesView() {
             <select
               id="tb-period"
               value={period}
-              onChange={(e) => setPeriod(e.target.value)}
+              onChange={(e) =>
+                setFilters(branch, e.target.value as PeriodFilter)
+              }
               className={selectClass}
             >
-              <option value="30d">30 hari terakhir</option>
-              <option value="7d">7 hari terakhir</option>
-              <option value="90d">90 hari terakhir</option>
+              {periodOptions.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
             </select>
           </div>
         </div>
 
         <button
           type="button"
-          onClick={() => setBranch(pendingBranch)}
+          onClick={() => void refresh()}
           className="flex items-center gap-2 rounded-xl border border-line bg-white px-4 py-2 text-[11px] font-semibold transition hover:bg-slate-50"
         >
           <Filter className="size-3.5" />
@@ -97,17 +101,20 @@ export default function TablesView() {
             Prioritas perbaikan awal
           </p>
           <p className="mt-1 text-[13px] font-extrabold">
-            Meja 08 dan Meja 04 memiliki skor terendah
+            {focusTables.length > 0
+              ? `${focusTables.map((t) => t.name).join(" dan ")} memiliki skor terendah`
+              : "Belum ada meja yang masuk kategori prioritas perbaikan"}
           </p>
         </div>
         <span className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-[10px] font-semibold text-rose-700">
-          {highTables.length} dari {data.tables.length} meja
+          {focusTables.length} dari {tables.length} meja
         </span>
       </section>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {data.tables.map((t) => {
+        {tables.map((t) => {
           const isHigh = t.priority === "High";
+          const score = t.score ?? 0;
           return (
             <article
               key={t.number}
@@ -127,14 +134,20 @@ export default function TablesView() {
                 >
                   <Armchair className="size-4" />
                 </div>
-                <span
-                  className={cn(
-                    "rounded-full border px-2.5 py-0.5 text-[9px] font-semibold",
-                    priorityBadge[t.priority]
-                  )}
-                >
-                  {t.priority}
-                </span>
+                {t.priority ? (
+                  <span
+                    className={cn(
+                      "rounded-full border px-2.5 py-0.5 text-[9px] font-semibold",
+                      priorityBadge[t.priority]
+                    )}
+                  >
+                    {t.priority}
+                  </span>
+                ) : (
+                  <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[9px] font-semibold text-slate-400">
+                    Kosong
+                  </span>
+                )}
               </div>
 
               <div className="mt-5 flex items-end justify-between">
@@ -148,9 +161,11 @@ export default function TablesView() {
                 </div>
                 <div className="text-right">
                   <p className="text-[16px] font-extrabold leading-none">
-                    {Number.isInteger(t.score) ? t.score : t.score.toFixed(1)}
+                    {t.score !== null ? t.score.toFixed(1) : "—"}
                   </p>
-                  <p className="mt-1 text-[9px] text-slate-400">dari 5</p>
+                  <p className="mt-1 text-[9px] text-slate-400">
+                    {t.responseCount} respons
+                  </p>
                 </div>
               </div>
 
@@ -160,7 +175,7 @@ export default function TablesView() {
                     "h-full rounded-full",
                     isHigh ? "bg-rose-500" : "bg-ink"
                   )}
-                  style={{ width: `${(t.score / 5) * 100}%` }}
+                  style={{ width: `${(score / 5) * 100}%` }}
                 />
               </div>
 
@@ -191,7 +206,7 @@ export default function TablesView() {
           <div>
             <h2 className="text-[14px] font-bold">Ringkasan evaluasi meja</h2>
             <p className="mt-0.5 text-[10px] text-slate-400">
-              Data demo konsisten dengan analitik dan tracking perbaikan
+              Data aktual teragregasi dari Google Sheets
             </p>
           </div>
 
@@ -212,6 +227,7 @@ export default function TablesView() {
             <thead>
               <tr className="border-b border-line text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-400">
                 <th className="py-2.5 pr-4">Meja</th>
+                <th className="px-4 py-2.5">Respons</th>
                 <th className="px-4 py-2.5">Rating Ambience</th>
                 <th className="px-4 py-2.5">Isu Utama</th>
                 <th className="px-4 py-2.5">Kondisi</th>
@@ -223,19 +239,26 @@ export default function TablesView() {
                 <tr key={t.number} className="hover:bg-slate-50/70">
                   <td className="py-3.5 pr-4 font-bold">{t.name}</td>
                   <td className="px-4 py-3.5 text-slate-600">
-                    {Number.isInteger(t.score) ? t.score : t.score.toFixed(1)} / 5
+                    {t.responseCount}
+                  </td>
+                  <td className="px-4 py-3.5 text-slate-600">
+                    {t.score !== null ? `${t.score.toFixed(1)} / 5` : "—"}
                   </td>
                   <td className="px-4 py-3.5 text-slate-600">{t.issue}</td>
                   <td className="px-4 py-3.5 text-slate-600">{t.condition}</td>
                   <td className="py-3.5 pl-4">
-                    <span
-                      className={cn(
-                        "inline-block rounded-full border px-2.5 py-0.5 text-[9px] font-semibold",
-                        priorityBadge[t.priority]
-                      )}
-                    >
-                      {t.priority}
-                    </span>
+                    {t.priority ? (
+                      <span
+                        className={cn(
+                          "inline-block rounded-full border px-2.5 py-0.5 text-[9px] font-semibold",
+                          priorityBadge[t.priority]
+                        )}
+                      >
+                        {t.priority}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-slate-400">—</span>
+                    )}
                   </td>
                 </tr>
               ))}
