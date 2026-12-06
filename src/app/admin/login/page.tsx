@@ -18,13 +18,14 @@ export default function AdminLoginPage() {
         </Link>
 
         <p className="mt-6 text-[9px] font-semibold uppercase tracking-[0.2em] text-slate-400">
-          Langkah 1 · Autentikasi
+          Autentikasi Admin
         </p>
         <h1 className="mt-2 text-[22px] font-extrabold leading-tight">
           Login ke MOV Workspace
         </h1>
         <p className="mt-2 text-[11px] text-muted">
-          Pilih tipe akun untuk menampilkan simulasi hak akses yang sesuai.
+          Masuk sebagai admin untuk memantau survei, ambience, dan perbaikan di
+          semua cabang.
         </p>
 
         <LoginForm />

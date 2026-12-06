@@ -30,8 +30,8 @@ export default function EntryPage() {
               variant="light"
               href="/admin/login"
               icon={<LayoutGrid className="size-5" />}
-              title="Login Admin / Manajemen"
-              description="Akses dashboard operasional dan evaluasi MOV"
+              title="Login Admin"
+              description="Akses dashboard survei, ambience, dan monitoring berbagai cabang"
             />
           </div>
 
