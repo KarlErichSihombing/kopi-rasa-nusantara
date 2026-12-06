@@ -1,17 +1,13 @@
-"use client";
-
 import Link from "next/link";
 import { Bell } from "lucide-react";
-import { useAdminBranch } from "./BranchContext";
 
 export default function AdminTopbar() {
-  const { data } = useAdminBranch();
-
   return (
     <header className="flex items-center justify-between border-b border-line bg-white/80 px-6 py-3 backdrop-blur lg:px-8">
       <div>
-        <p className="text-[13px] font-bold">{data.label}</p>
-        <p className="text-[10px] text-slate-400">Selasa, 28 Mei · 10.48 WIB</p>
+        <p className="text-[11px] font-medium text-slate-400">
+          Selasa, 28 Mei · 10.48 WIB
+        </p>
       </div>
 
       <div className="flex items-center gap-2.5">
